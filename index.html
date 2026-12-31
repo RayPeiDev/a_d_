@@ -58,6 +58,7 @@ canvas{display:block}
 #base,#knob{position:fixed;border-radius:50%;pointer-events:none;display:none;transform:translate(-50%,-50%)}
 /* 3D画面をぼかすと canvas が手前に重なるので、スティックとヒントを上の層にする */
 #base,#knob,#hint{z-index:1}
+#hint,#bagToast,#craftNote{display:none!important} /* 画面の案内文は出さない */
 #base{width:120px;height:120px;border:3px solid #fffc;background:#0002}
 #knob{width:54px;height:54px;background:#fffd;box-shadow:0 2px 8px #0005}
 #hint{position:fixed;left:0;right:0;bottom:calc(32px + env(safe-area-inset-bottom,0px));text-align:center;font:700 16px 'Zen Maru Gothic',sans-serif;color:#fff;text-shadow:0 1px 4px #000a;pointer-events:none;transition:opacity .6s}
@@ -5089,11 +5090,11 @@ function speedTick(dt){
   add(dotGeo,0x3fa9ff,(Math.random()-.5)*.5,.08,.2,V(-fx*.8,.5+Math.random(),-fz*.8),.4,0); // 足もとの粒
 }
 const bagToast=bagMk('div',{id:'bagToast'});
-const craftBtn=bagMk('div',{id:'craftBtn',className:'bagui cbtn',textContent:'作業台'});
-const craftClose=bagMk('div',{id:'craftClose',className:'bagui cbtn',textContent:'とじる'});
+const craftBtn=bagMk('div',{id:'craftBtn',className:'bagui cbtn',innerHTML:benchIcon.replace('width="66%" height="66%"','width="30" height="33" style="display:block"')});
+const craftClose=bagMk('div',{id:'craftClose',className:'bagui cbtn',textContent:'✕'});
 const craftNote=bagMk('div',{id:'craftNote'});
-const bagDropEl=bagMk('div',{id:'bagDrop',textContent:'ここへ出すと地面に置く'});
-const bagShade=bagMk('div',{id:'bagShade'}), bagFrame=bagMk('div',{id:'bagFrame'}), bagMini=bagMk('div',{id:'bagMini',innerHTML:'<span>タップで入れる</span>'});
+const bagDropEl=bagMk('div',{id:'bagDrop',textContent:'▼'});
+const bagShade=bagMk('div',{id:'bagShade'}), bagFrame=bagMk('div',{id:'bagFrame'}), bagMini=bagMk('div',{id:'bagMini',innerHTML:'<span></span>'});
 document.body.append(bagShade,bagFrame,bagMini,bagRing,bagToast,craftBtn,craftClose,craftNote,bagDropEl);
 // ---- バッグの画面 ----
 // 画面の真ん中に、縦か横がぴったり収まる正方形。バッグの広さ(BAGW)は世界の大きさで決まっていて、端末が変わっても同じ
@@ -5205,7 +5206,7 @@ function bagTick(){
 // ---- ストッパーのスイッチ ----
 // ストッパーを含む物を持っている間、右手のスティックの右上と左上の離れた所にボタンが出る。そこに指を1秒留めるとスイッチが入る
 const STOP_R=38, STOP_DX=125, STOP_DY=215;
-const stopBtns=[0,1].map(()=>({el:bagMk('div',{className:'stopRing',textContent:'スイッチ\nON'}),x:0,y:0}));
+const stopBtns=[0,1].map(()=>({el:bagMk('div',{className:'stopRing',innerHTML:'<svg width="52" height="52" viewBox="-26 -26 52 52" fill="none" stroke="#fff" stroke-width="3" aria-label="ON"><circle r="16"/><path d="M0-24V-9M0 9V24M-24 0H-9M9 0H24"/></svg>'}),x:0,y:0}));
 document.body.append(...stopBtns.map(b=>b.el));
 let stopT=0, stopK=-1;
 const hasStopActive=it=>!!(it&&it.parts&&it.parts.some(t=>isStop(t)||t.k==='igniter')); // ストッパーと発火スイッチは同じ操作
@@ -8764,7 +8765,7 @@ const wood=lam(0x52341c); // 作業台は、プロローグより少し濃い単
  for(const m of chestParts){m.material=mat;m.visible=true}
 }
 const chestNear=()=>!cine&&chestParts[0].visible&&pos.z<HZ0&&Math.hypot(pos.x-CHEST.x,pos.z-CHEST.z)<1.7;
-const chestBtn=bagMk('div',{id:'chestBtn',className:'bagui cbtn',textContent:'チェスト'});document.body.append(chestBtn);
+const chestBtn=bagMk('div',{id:'chestBtn',className:'bagui cbtn',textContent:'▤'});document.body.append(chestBtn);
 chestBtn.onclick=()=>craftShow('chest');
 const isBox=m=>m==='bag'||m==='chest', store=()=>craftMode==='chest'?chest:bag;
 function aimBag(mode){ // 開く物に合わせてカメラを置く
@@ -8808,7 +8809,7 @@ function craftShow(mode,item){
   if(prev==='bench'){ // 作業台で作った、バッグに収まらない物は地面に置く
     for(const a of bag.slice())if(!bagFit(a)){bagTakeOut(a);bagMsg('大きすぎる物は地面に置きました')}
   }
-  if(bagOpen){aimBag(mode);bagDropEl.textContent=mode==='chest'?'ここへ出すとバッグへ移す':chestNear()?'ここへ出すとチェストへ移す':'ここへ出すと地面に置く'}
+  if(bagOpen){aimBag(mode);bagDropEl.textContent='▼'}
   bagShade.style.display=bagFrame.style.display=bagOpen?'block':'none';
   if(!bagOpen)Object.assign(craftNote.style,{left:'0',right:'0',width:'',top:''});
   if(bagOpen&&item&&!item.noBag)bagPendingMake(item); // 持ったまま開いた時は、小画面から運ぶ
@@ -10835,7 +10836,7 @@ function tutTick(dt){
 // 座って少し → 暗転 → 寝顔 → 目覚め → 背後から黒い星 → 白黒の閃光と爆風 → 吹き飛ぶ一人称 → 暗転
 // ムービー右下のスキップボタン
 function skipButton(fn){
-  const b=document.createElement('button');b.textContent='スキップ ▶▶';
+  const b=document.createElement('button');b.textContent='▶▶';
   b.style.cssText='position:fixed;right:16px;bottom:calc(10vh + 12px);z-index:30;padding:10px 16px;font-size:14px;color:#fff;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.6);border-radius:20px;touch-action:none';
   for(const n of['pointerdown','touchstart'])b.addEventListener(n,e=>e.stopPropagation());
   b.addEventListener('pointerup',e=>{e.stopPropagation();fn()});
