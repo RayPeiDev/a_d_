@@ -13714,7 +13714,7 @@ if(SHOW_TOP_BUTTONS){
   const DB='https://aadd-28c75-default-rtdb.asia-southeast1.firebasedatabase.app/totalPlaySeconds.json';
   const KEY='AfterDetonation.playPending', AUTH_KEY='AfterDetonation.playAuth', SEND_MAX=60;
   // ムービー中は保存が無効になっているので、まだ送っていない秒数はメモリにだけ持つ(保存分を送ると二重になる)
-  let mem=0, last=Date.now(), total=null, shown=false, fetched=0, auth=null, signing=null;
+  let mem=0, last=Date.now(), auth=null, signing=null;
   const load=()=>{if(MOVIE)return mem;try{return +localStorage.getItem(KEY)||0}catch(e){return mem}};
   const store=v=>{mem=v;try{localStorage.setItem(KEY,v)}catch(e){}};
   try{auth=JSON.parse(localStorage.getItem(AUTH_KEY))}catch(e){}
@@ -13754,23 +13754,11 @@ if(SHOW_TOP_BUTTONS){
     if(n<1)return;
     store(have-n);
     request({method:'PUT',body:JSON.stringify({'.sv':{increment:n}}),keepalive:true})
-      .then(()=>{if(total!==null)total+=n})
       .catch(()=>store(load()+n)); // 失敗した分は次に回す
   };
-  // 合計はバッグを開いている間だけ表示する
-  const label=document.createElement('div');
-  label.style.cssText="position:fixed;left:0;right:0;bottom:calc(13vh + env(safe-area-inset-bottom,0px));z-index:5;display:none;text-align:center;font:700 13px 'Zen Maru Gothic',sans-serif;color:#fff;text-shadow:0 1px 4px #000a;pointer-events:none";
-  document.body.appendChild(label);
   setInterval(()=>{
     const now=Date.now(), d=Math.min(2,(now-last)/1000);last=now;
     if(!document.hidden)store(load()+d);
-    if(bagOpen&&(!shown||now-fetched>30000)){
-      fetched=now;
-      signIn().then(()=>valid()&&request().then(v=>{total=v||0})).catch(()=>{});
-    }
-    shown=bagOpen;
-    label.style.display=bagOpen&&total!==null?'block':'none';
-    if(bagOpen&&total!==null){const m=Math.floor((total+load())/60);label.textContent='みんなの総プレイ時間 '+Math.floor(m/60)+'時間'+m%60+'分'}
   },1000);
   signIn().then(send);
   setInterval(send,30000);
