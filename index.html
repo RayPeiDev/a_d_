@@ -4939,6 +4939,8 @@ function scanMark(){
   };
   for(const it of items)paint(it.mo,1);
   walk([zombies,bosses,ikas,subms,paks],0);
+  // モアイ巨人は本物の1体だけを敵にする(化けている像と、出てきた後の体。ほかの像は対象外)
+  if(giant)for(const o of[giant.q.m,...giant.bones.map(b=>b.o),...giant.ends.map(e=>e.o)])if(o)paint(o,2);
   for(const o of scene.children)if(o.userData.cat==='ロボット'||o.userData.cat==='敵(まとめ描き)')paint(o,2);
 }
 // 蕾のマーク(画面に重ねるので、地形や壁に隠れない)
