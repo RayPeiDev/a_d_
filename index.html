@@ -47,8 +47,8 @@
 })();
 </script>
 <meta name="color-scheme" content="dark">
-<title>A.D.</title>
-<meta property="og:title" content="A.D.">
+<title>A.D. (Demo)</title>
+<meta property="og:title" content="A.D. (Demo)">
 <meta property="og:image" content="ogp.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Tin hearts rust slowly.">
@@ -13706,6 +13706,76 @@ if(SHOW_TOP_BUTTONS){
     box.appendChild(b);
   }
   document.body.appendChild(box);
+}
+// ---- みんなの総プレイ時間(Firebase Realtime Database) ----
+// サイトを画面に表示していた秒数を全員分足す。匿名ログインしてから REST で読み書きする(SDK は読み込まない)
+{
+  const API_KEY='AIzaSyD5X90S9UxOSLjwFL9EnxpaEFQqaYqXmhM';
+  const DB='https://aadd-28c75-default-rtdb.asia-southeast1.firebasedatabase.app/totalPlaySeconds.json';
+  const KEY='AfterDetonation.playPending', AUTH_KEY='AfterDetonation.playAuth', SEND_MAX=60;
+  // ムービー中は保存が無効になっているので、まだ送っていない秒数はメモリにだけ持つ(保存分を送ると二重になる)
+  let mem=0, last=Date.now(), total=null, shown=false, fetched=0, auth=null, signing=null;
+  const load=()=>{if(MOVIE)return mem;try{return +localStorage.getItem(KEY)||0}catch(e){return mem}};
+  const store=v=>{mem=v;try{localStorage.setItem(KEY,v)}catch(e){}};
+  try{auth=JSON.parse(localStorage.getItem(AUTH_KEY))}catch(e){}
+  const valid=()=>auth&&Date.now()<auth.exp;
+  const post=async(url,body,type)=>{
+    const r=await fetch(url+'?key='+API_KEY,{method:'POST',headers:{'Content-Type':type},body});
+    if(!r.ok)throw Object.assign(new Error(r.status),{status:r.status});
+    return r.json();
+  };
+  const keep=(id,refresh,sec)=>{
+    auth={id,refresh,exp:Date.now()+(sec-300)*1000}; // 期限の5分前に取り直す
+    try{localStorage.setItem(AUTH_KEY,JSON.stringify(auth))}catch(e){}
+  };
+  // 読み込み直すたびに利用者が増えないよう、一度作った匿名アカウントを使い回す
+  const signIn=()=>signing||(signing=(async()=>{
+    if(valid())return;
+    if(auth&&auth.refresh){
+      try{
+        const d=await post('https://securetoken.googleapis.com/v1/token',
+          'grant_type=refresh_token&refresh_token='+encodeURIComponent(auth.refresh),'application/x-www-form-urlencoded');
+        keep(d.id_token,d.refresh_token,+d.expires_in);return;
+      }catch(e){if(e.status!==400)throw e} // 400:アカウントが消された等。作り直す
+    }
+    const d=await post('https://identitytoolkit.googleapis.com/v1/accounts:signUp','{"returnSecureToken":true}','application/json');
+    keep(d.idToken,d.refreshToken,+d.expiresIn);
+  })().catch(e=>console.warn('匿名ログインに失敗',e)).finally(()=>{signing=null}));
+  const request=async opt=>{
+    const r=await fetch(DB+'?auth='+auth.id,opt);
+    if(r.status===401&&auth)auth.exp=0;
+    if(!r.ok)throw new Error(r.status);
+    return r.json();
+  };
+  // 閉じる瞬間にも送れるよう、ログイン済みならその場ですぐ送る
+  const send=()=>{
+    if(!valid()){signIn();return}
+    const have=load(), n=Math.min(SEND_MAX,Math.floor(have));
+    if(n<1)return;
+    store(have-n);
+    request({method:'PUT',body:JSON.stringify({'.sv':{increment:n}}),keepalive:true})
+      .then(()=>{if(total!==null)total+=n})
+      .catch(()=>store(load()+n)); // 失敗した分は次に回す
+  };
+  // 合計はバッグを開いている間だけ表示する
+  const label=document.createElement('div');
+  label.style.cssText="position:fixed;left:0;right:0;bottom:calc(13vh + env(safe-area-inset-bottom,0px));z-index:5;display:none;text-align:center;font:700 13px 'Zen Maru Gothic',sans-serif;color:#fff;text-shadow:0 1px 4px #000a;pointer-events:none";
+  document.body.appendChild(label);
+  setInterval(()=>{
+    const now=Date.now(), d=Math.min(2,(now-last)/1000);last=now;
+    if(!document.hidden)store(load()+d);
+    if(bagOpen&&(!shown||now-fetched>30000)){
+      fetched=now;
+      signIn().then(()=>valid()&&request().then(v=>{total=v||0})).catch(()=>{});
+    }
+    shown=bagOpen;
+    label.style.display=bagOpen&&total!==null?'block':'none';
+    if(bagOpen&&total!==null){const m=Math.floor((total+load())/60);label.textContent='みんなの総プレイ時間 '+Math.floor(m/60)+'時間'+m%60+'分'}
+  },1000);
+  signIn().then(send);
+  setInterval(send,30000);
+  addEventListener('pagehide',send);
+  document.addEventListener('visibilitychange',()=>{last=Date.now();if(document.hidden)send()});
 }
 warmUp();
 // 読み込み直す理由を残す(開始画面の見せ方を変える)
