@@ -134,6 +134,31 @@ canvas{display:block}
 <div id="base"></div><div id="knob"></div>
 <div id="hint">左側で歩く、右側で手を伸ばして掴む</div>
 <div id="cineBlock"></div><div class="cbar" id="cbarT"></div><div class="cbar" id="cbarB"></div><div id="cineFade"></div><div id="lids"><div class="lid" id="lidT"></div><div class="lid" id="lidB"></div></div><button id="cineSkip">スキップ</button>
+<script>
+// 調査用の表示(原因が分かったら、このscriptごと消す)
+(()=>{
+  const movie=window.name==='AD-mv:crow', errors=[], t0=Date.now();
+  let box=null;
+  const show=()=>{
+    if(!document.body||(!movie&&!errors.length))return;
+    if(!box){
+      box=document.createElement('pre');
+      box.style.cssText='position:fixed;left:8px;right:8px;top:30%;z-index:2147483647;margin:0;color:#0f0;background:rgba(0,0,0,.6);font-size:11px;white-space:pre-wrap;pointer-events:none';
+      document.body.appendChild(box);
+    }
+    box.style.visibility='visible';
+    box.textContent='秒:'+Math.round((Date.now()-t0)/1000)
+      +' 読込画面:'+(document.getElementById('loading')?'あり':'なし')
+      +' 状態:'+document.readyState
+      +' 段階:'+(window.adStep||'未開始')
+      +'\n'+errors.slice(-5).join('\n');
+  };
+  const add=m=>{errors.push(String(m).slice(0,200));show()};
+  addEventListener('error',e=>add(e.message?e.message+' @'+e.lineno:'読み込み失敗 '+(e.target&&(e.target.src||e.target.href))),true);
+  addEventListener('unhandledrejection',e=>add(e.reason));
+  setInterval(show,500);
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/BokehShader.js"></script>
@@ -13364,6 +13389,8 @@ if(STAGE_NAME==='ruin'&&npcDoll&&(MOVIE==='crow'||!MOVIE&&strollSpots.allPlanted
     songLoad();
     // 音ができるまでは t を進めず、最初の暗闇のまま待つ
     synthStart();
+    // 調査用
+    window.adStep=synthData?'再生 '+t.toFixed(1):'音の作成待ち';
     if(!synthData)return;
     synthApply();
     t+=dt;
@@ -13724,12 +13751,12 @@ async function waitTap(cover){
   cover.style.alignItems=cover.style.justifyContent='center';
   cover.style.cursor='pointer';
   // 死んだ後は鼓動のように2回ずつ、ほかは呼吸のようにゆっくり光る
-  const glow=kind==='dead'?'adBeat 1.4s':'adBreath 3.2s';
+  const glow=kind==='dead'?'adBeat 1.8s':'adBreath 3.2s';
   // 結末やムービーの後は、長めの暗闇の後で点を出す
   const wait=kind==='end'?1.8:0;
   cover.innerHTML='<style>@keyframes adIn{to{opacity:1}}@keyframes adHint{to{opacity:.45}}'
     +'@keyframes adBreath{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}'
-    +'@keyframes adBeat{0%,30%,100%{opacity:.25;transform:scale(.8)}8%,22%{opacity:1;transform:scale(1.25)}15%{opacity:.4;transform:scale(.9)}}'
+    +'@keyframes adBeat{0%,75%,100%{opacity:.35;transform:scale(.85)}14%{opacity:1;transform:scale(1.15)}28%{opacity:.65;transform:scale(.98)}42%{opacity:.9;transform:scale(1.08)}}'
     +'@keyframes adRipple{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(14)}}</style>'
     +(first?'':'<div style="opacity:0;animation:adIn 1s '+wait+'s forwards"><div id="adDot" style="width:20px;height:20px;border-radius:50%;background:#ffe08a;box-shadow:0 0 24px 6px #ffe08a88;animation:'+glow+' ease-in-out infinite"></div></div>')
     // 指のマーク:初めての時はすぐ、それ以外は4秒ほど触られなければ薄く出す
@@ -13764,10 +13791,16 @@ const bar=cover.querySelector('#adBar');
 // 進み具合(0〜1)をバーに反映する
 const progress=k=>{bar.firstChild.style.transform='scaleX('+k+')'};
 const next=()=>new Promise(r=>{requestAnimationFrame(()=>setTimeout(r,0))});
+// 調査用
+window.adStep='1 ページの読み込み待ち';
 if(document.readyState!=='complete')await new Promise(r=>addEventListener('load',r,{once:true}));
 try{
 await next();
+// 調査用
+window.adStep='2 地形';
 updateWorld(pos);progress(.2);await next(); // 地形
+// 調査用
+window.adStep='3 描画の準備';
 // 材質と形を、少しずつ描いて GPU へ送る
 const list=scene.children.filter(o=>!o.isLight), vis=list.map(o=>o.visible);
 list.forEach(o=>o.visible=false);
@@ -13786,20 +13819,30 @@ scene.traverse(m=>{if(m.frustumCulled){m.frustumCulled=false;culled.push(m)}});
 stealth.t=HIDE.DUR;
 try{renderer.render(scene,cam)}finally{stealth.t=0;for(const m of culled)m.frustumCulled=true}
 }
+// 調査用
+window.adStep='4 音の初期化';
 if(!footAC){footAC=new(window.AudioContext||window.webkitAudioContext)();seBuild()}
+// 調査用
+window.adStep='5 効果音の待ち';
 // この場面の効果音が一通りできるまで待つ(長くても15秒)
 for(let i=0;i<150&&seFirst.some(k=>!SE[k].length);i++){
 progress(.65+.25*seFirst.filter(k=>SE[k].length).length/seFirst.length);
 await new Promise(r=>setTimeout(r,100));
 }
 progress(.9);
+// 調査用
+window.adStep='6 ムービー素材の待ち';
 // 直後にムービーが流れる時は、その素材も待つ(長くても25秒)
 if(EV.prepare)for(let i=0;i<250&&!EV.prepare();i++)await new Promise(r=>setTimeout(r,100));
 }catch(e){console.error('読み込みの準備に失敗',e)}
 // 準備ができたらバーを消して、開始画面へ
 progress(1);
 bar.remove();
+// 調査用
+window.adStep='7 開始待ち(音の状態:'+(footAC&&footAC.state)+')';
 await waitTap(cover);
+// 調査用
+window.adStep='8 開始';
 requestAnimationFrame(frame);
 await next();await next();
 // 黒からすぐ切り替えず、1秒かけて明ける(明け始めからは、ふだんの操作にする)
