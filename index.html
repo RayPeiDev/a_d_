@@ -4746,7 +4746,7 @@ const BAG_ICONS={
 // 能力は覚えておくだけで保存しない(死んで読み込み直す・ページを閉じると消える)
 // 花の色ごとの能力。能力を増やす時はここに足し、効果は hasAbility(色) で調べる
 const ABILITIES={0x3fa9ff:{name:'歩行速度×1.5'},0xff4f8b:{name:'浮遊'},0x9be03c:{name:'暗視'},0xffd23f:{name:'作業台召喚'},0xb46bff:{name:'隠れ身'},0xffd6e6:{name:'ソナー'}};
-const TEST_GROW=true; // テスト用:水やりで3秒ごとに花が成長できる(本番は false)
+const TEST_GROW=false; // テスト用:水やりで3秒ごとに花が成長できる(本番は false)
 const TEST_BLOOM=false; // テスト用:爆発前の畑に全色の花を咲かせ、そのまま能力を得られる(本番は false)
 const ABILITY_R=2.2; // 花からこの距離(m)以内で能力ボタンになる
 const flowerSpots=[], abilities=[]; // flowerSpots:植えてある大きな花 abilities:得た能力 {color,mesh}
@@ -10808,7 +10808,7 @@ function tutNote(txt){ // バッグを開いている間の案内は、上の説
 function tutTick(dt){
   if(!tut.on)return;
   tut.t+=dt;
-  if(sitMode===2){tutFinish();return} // 座ったら終わり
+  if(sitMode===2&&!gardenTask()){tutFinish();return} // 植えて全部の花に水をあげてから座ったら終わり
   // 左右の案内は、足と手を動かした時間がどちらも3秒を超えるか、開始から10秒で消す
   if(stick.x||stick.y||keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight)tut.footT=(tut.footT||0)+dt;
   if(hand.x||hand.y)tut.handT=(tut.handT||0)+dt;
