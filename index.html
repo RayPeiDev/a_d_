@@ -48,6 +48,11 @@
 </script>
 <meta name="color-scheme" content="dark">
 <title>A.D.</title>
+<meta property="og:title" content="A.D.">
+<meta property="og:image" content="ogp.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Tin hearts rust slowly.">
+<meta property="og:description" content="Tin hearts rust slowly.">
 <meta name="claude:search" content="小さなブリキの人形を操作して平原と洞窟を歩く3Dの三人称視点ブラウザゲーム。画面に指を置くとスティックが現れる。縦画面と横画面に対応。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@700&display=swap" rel="stylesheet">
@@ -8765,7 +8770,7 @@ const wood=lam(0x52341c); // 作業台は、プロローグより少し濃い単
  for(const m of chestParts){m.material=mat;m.visible=true}
 }
 const chestNear=()=>!cine&&chestParts[0].visible&&pos.z<HZ0&&Math.hypot(pos.x-CHEST.x,pos.z-CHEST.z)<1.7;
-const chestBtn=bagMk('div',{id:'chestBtn',className:'bagui cbtn',textContent:'▤'});document.body.append(chestBtn);
+const chestBtn=bagMk('div',{id:'chestBtn',className:'bagui cbtn',innerHTML:BAG_ICONS.chest.replace('width="66%" height="66%"','width="30" height="33" style="display:block"')});document.body.append(chestBtn);
 chestBtn.onclick=()=>craftShow('chest');
 const isBox=m=>m==='bag'||m==='chest', store=()=>craftMode==='chest'?chest:bag;
 function aimBag(mode){ // 開く物に合わせてカメラを置く
