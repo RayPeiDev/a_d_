@@ -3511,12 +3511,15 @@ SE_MAKE.botthud=[1.4,oc=>{
   for(let i=0;i<d.length;i++)d[i]=Math.tanh(d[i]/peak*2.5)*.98*Math.min(1,(d.length-i)/(sr*.05));
   const s=oc.createBufferSource();s.buffer=buf;s.connect(oc.destination);s.start();
 }];
+// 最初に一通り作る効果音の名前(読み込み中に、揃うのを待つ)
+let seFirst=[];
 function seBuild(){
   const Off=window.OfflineAudioContext||window.webkitOfflineAudioContext, sr=footAC.sampleRate;
   const names=[...new Set([...SE_FIRST,...Object.keys(SE_MAKE)])].filter(k=>SE_MAKE[k]);
   // 作るのが重くて1回しか鳴らない爆発の音は、最初の暗闇の間に1つだけ作る(爆発後の世界では作らない)
 const before=beforeBlast(), rest=names.filter(k=>!SE_ONCE.includes(k)&&(STAGE_NAME==='ruin'||!SE_RUIN.includes(k))&&(before||!SE_BEFORE.includes(k))&&(rockingChairs.length||!k.startsWith('creak'))), queue=before?[...SE_ONCE]:[];
 for(let i=0;i<SE_VARIANTS;i++)queue.push(...rest); // まず全部の音を1つずつ、そのあと2つ目以降
+  seFirst=[...new Set([...queue,...rest])];
   let n=0;
   const next=()=>{
     const k=queue[n++];if(!k)return;
@@ -6120,7 +6123,7 @@ function bagTakeOut(a){
   bagMsg('地面に出しました');
 }
 { // 錆びた鉄パイプを地面に1本置く(横向きに寝かせる)
-  const a=asmMake([{k:'stick',r:.035,c:0xffffff,p:[0,0,0],q:[0,0,0,1]}],new T.Quaternion().setFromEuler(new T.Euler(0,-.4,Math.PI/2)).toArray());
+  const a=asmMake([{k:'stick',r:.035,c:0xffffff,p:[0,0,0],q:[0,0,0,1]}],new T.Quaternion().setFromEuler(new T.Euler(0,-.4+Math.PI/2,Math.PI/2)).toArray());
   const mo=asmGroup(a);mo.quaternion.fromArray(a.q);scene.add(mo);
   items.push({p:V(-1.5,.06,-4),o:V(-1.5,.06,-4),r:a.r,m:a.m,long:a.long||undefined,mo,parts:a.parts,gr:a.gr});
 }
@@ -7045,7 +7048,7 @@ function gameOver(){
     const t=(now-t0)/1000, k=Math.min(1,t/DIE_SEC);
     renderer.domElement.style.filter=`blur(${16*Math.sqrt(k)}px)`;
     veil.style.background=`rgba(0,0,0,${k*k*(3-2*k)})`;
-    if(t<DIE_SEC+DIE_HOLD)requestAnimationFrame(step);else location.reload()
+    if(t<DIE_SEC+DIE_HOLD)requestAnimationFrame(step);else{startKind('dead');location.reload()}
   };
   requestAnimationFrame(step);
 }
@@ -8771,7 +8774,10 @@ const bagCam=new T.PerspectiveCamera(BAGFOV,1,.05,60), miniCam=new T.Perspective
 bagCam.position.set(TRAY.x,TRAY.y+BAGH,TRAY.z);bagCam.up.set(0,0,-1);bagCam.lookAt(TRAY.x,TRAY.y,TRAY.z);bagCam.updateMatrixWorld(true);
 mesh(new T.BoxGeometry(BAGW+1,.1,BAGW+1),lam(0x5a4636),TRAY.x,TRAY.y-.05,TRAY.z);
 mesh(new T.BoxGeometry(6,.1,6),lam(0x5a4636),HOLD.x,HOLD.y-.05,HOLD.z);
-const benchNear=()=>summonNear()||STAGE_NAME!=='prologue'&&Math.hypot(pos.x-BENCH.x,pos.z-BENCH.z)<3.2;
+// 家の中にいるか(壁が残っている時だけ)
+const inHut=()=>pos.x>HUT.x0&&pos.x<HXB&&pos.z>HZ0&&pos.z<HZ1&&hutBoxes.some(b=>walls.includes(b)&&solid(b));
+// 据え置きの作業台は、家の中からは壁越しに使えない
+const benchNear=()=>summonNear()||STAGE_NAME!=='prologue'&&!inHut()&&Math.hypot(pos.x-BENCH.x,pos.z-BENCH.z)<3.2;
 const surfC=()=>craftMode==='bag'?TRAY:craftMode==='chest'?CTRAY:craftSpot?.p||BENCH, surfTop=()=>bagOpen?surfC().y:craftSpot?.top??TOP;
 function craftTick(){craftBtn.style.display=!craftOpen&&benchNear()?'block':'none';chestBtn.style.display=!craftOpen&&chestNear()?'block':'none'}
 function craftView(mode=craftMode){ // 画面を板で埋める(はみ出す分は切る)高さと、画面に映る板の範囲(半分の長さ)
@@ -11416,7 +11422,7 @@ const CH2=(()=>{
     // 一度暗くしてから、2人をトタンの下へ移す
     e.fade.style.opacity=e.t<1.8?ss(0,.8,e.t)*(1-ss(1,1.8,e.t)):ss(16,18.5,e.t);
     e.title.style.opacity=ss(11.5,13,e.t);
-    if(e.t>=22&&!e.done){e.done=true;save({at:'ruin'});window.name=MOVIE?'':'AD-ruin';location.reload()}
+    if(e.t>=22&&!e.done){e.done=true;save({at:'ruin'});window.name=MOVIE?'':'AD-ruin';startKind('end');location.reload()}
     if(e.t<.9)return;
     const gy=terrain(goal.x,goal.z), yw=Math.PI/2, breath=Math.sin(e.t*1.8)*.012;
     // カメ:ウサギの胸の横に座り、上半身をウサギのほうへ傾ける
@@ -12484,7 +12490,7 @@ const today=()=>TEST_GROW?'t'+Math.floor(Date.now()/3000):new Date().toDateStrin
 // 水やり1回分。今日すでに育っていれば false
 const growOnce=(q,color)=>{
   if(q.s.day===today())return false;
-  const need=BUD_NEED[color]||BUD_MAX;
+  const need=ruin?BUD_NEED[color]||BUD_MAX:BUD_MAX; // プロローグでは花ごとの差をなくし、1段階ずつ
   let i=1;while(i<need&&Math.round(i*BUD_MAX/need)<=q.s.n)i++;
   const next=Math.round(i*BUD_MAX/need);
   q.chain=next-q.s.n>1;q.goal=undefined;q.s.n=next;q.s.day=today();
@@ -13346,20 +13352,10 @@ if(STAGE_NAME==='ruin'&&npcDoll&&(MOVIE==='crow'||!MOVIE&&strollSpots.allPlanted
     EV.focus=cam.position.distanceTo(epLook);
     // 暗転:最初は明け、最後は閉じる(カットは切り替えるだけ)
     fade.style.opacity=Math.max(1-ease(epi,EP.chair,EP.chair+1.2),ease(epi,EP.end-1.8,EP.end));
-    if(epi>=EP.end&&!done){done=true;try{localStorage.setItem(EV_KEY,'1')}catch(e){}setTimeout(()=>location.reload(),2500)}
+    if(epi>=EP.end&&!done){done=true;try{localStorage.setItem(EV_KEY,'1')}catch(e){}setTimeout(()=>{startKind('end');location.reload()},2500)}
   };
-  // 読み込みが終わっても、タップされるまでは最初の暗闇で待つ(指のマークで誘導する)
-  let tapped=false, tapMark=null;
-  for(const n of['pointerup','keydown'])addEventListener(n,e=>{
-    if(!tapMark||tapped||e.target.closest?.('button'))return;
-    tapped=true;tapMark.remove();
-  },true);
-  const tapGuide=()=>{
-    if(tapMark||document.getElementById('loading'))return;
-    tapMark=document.createElement('div');tapMark.style.cssText='position:fixed;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;pointer-events:none';
-    tapMark.innerHTML='<style>@keyframes tapPress{0%,100%{transform:translateY(8px)}35%,55%{transform:translateY(-4px) scale(.94)}}@keyframes tapRing{0%,30%{r:6px;opacity:0}40%{opacity:1}100%{r:30px;opacity:0}}</style><svg width="120" height="156" viewBox="0 -12 100 130" style="overflow:visible"><circle cx="42" cy="22" r="6" fill="none" stroke="#ffe08a" stroke-width="3" style="animation:tapRing 1.5s ease-out infinite"/><g fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round" style="transform-origin:50px 80px;animation:tapPress 1.5s ease-in-out infinite"><path d="M34 74V28a8 8 0 0 1 16 0V58a7 7 0 0 1 14 1a7 7 0 0 1 13 3a6 6 0 0 1 12 3V86Q89 112 62 112Q45 112 36 99L20 77Q17 69 24 66Q29 65 34 74Z"/><path d="M50 58V74M64 59V74M77 62V75" fill="none" stroke-linecap="round"/></g></svg>';
-    document.body.append(tapMark);
-  };
+  // 開始画面の間に、ムービーの素材を用意する(揃ったら true)
+  EV.prepare=()=>{cawLoad();songLoad();synthStart();return !!synthData};
   EV.tick=dt=>{
     const crow=updateCrow.group;if(!crow)return;
     if(epi!==null){epilogue(dt,crow);return}
@@ -13370,7 +13366,6 @@ if(STAGE_NAME==='ruin'&&npcDoll&&(MOVIE==='crow'||!MOVIE&&strollSpots.allPlanted
     synthStart();
     if(!synthData)return;
     synthApply();
-    if(!tapped){tapGuide();return}
     t+=dt;
     // 立ち止まったら、つつく場面を長く見せずに次へ進む
     if(t>=3.5&&t<5.5)t=5.5;
@@ -13513,7 +13508,7 @@ if(STAGE_NAME==='ruin'&&npcDoll&&(MOVIE==='crow'||!MOVIE&&strollSpots.allPlanted
 }
 // ---- ムービー再生 ----
 for(const n of['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend','mousedown','mousemove','click','wheel','keydown'])
-  addEventListener(n,e=>{if((EV.on||MOVIE)&&!e.target.closest?.('button')){e.stopImmediatePropagation();if(e.cancelable)e.preventDefault()}},{capture:true,passive:false});
+  addEventListener(n,e=>{if((EV.on||MOVIE)&&!document.getElementById('loading')&&!e.target.closest?.('button')){e.stopImmediatePropagation();if(e.cancelable)e.preventDefault()}},{capture:true,passive:false});
 let movieBox=null, movieStep=0, movieWait=0;
 function movieTick(dt){
   if(!MOVIE)return;
@@ -13532,7 +13527,7 @@ function movieTick(dt){
     if(movieStep===0&&CH2.hurt){CH2.play(MOVIE);movieStep=1}
     end=MOVIE==='rescue'&&movieStep===1&&CH2.stage>=4;
   }
-  if(end&&(movieWait+=dt)>1.5)location.reload();
+  if(end&&(movieWait+=dt)>1.5){startKind('end');location.reload()}
 }
 // ---- バッグの中身と配置、地面に落ちた合成物の保存 ----
 const INV_KEY='AfterDetonation.inventory';
@@ -13686,9 +13681,9 @@ if(SHOW_TOP_BUTTONS){
       for(const n of['pointerdown','touchstart'])b.addEventListener(n,e=>e.stopPropagation());
       b.addEventListener('pointerup',e=>{e.stopPropagation();fn()});parent.appendChild(b);return b};
     const list=document.createElement('div');list.style.cssText='position:absolute;top:36px;left:0;display:none;flex-direction:column;gap:6px';
-    make(MOVIE?'戻る':'ムービー',box,()=>{if(MOVIE)location.reload();else list.style.display=list.style.display==='none'?'flex':'none'});
+    make(MOVIE?'戻る':'ムービー',box,()=>{if(MOVIE){startKind('menu');location.reload()}else list.style.display=list.style.display==='none'?'flex':'none'});
     for(const[key,text]of[['open','オープニング'],['blast','爆発'],['rescue','ウサギの救出'],['ending','結末'],['crow','カラス']])
-      make(text,list,()=>{window.name='AD-mv:'+key;location.reload()});
+      make(text,list,()=>{window.name='AD-mv:'+key;startKind('menu');location.reload()});
     box.appendChild(list);
     movieBox=box;
   }
@@ -13706,21 +13701,73 @@ if(SHOW_TOP_BUTTONS){
         localStorage.removeItem('AfterDetonation.buds');localStorage.removeItem(EV_KEY);
         if(at)localStorage.setItem(SAVE_KEY,JSON.stringify({at}));
       }catch(err){}
-      window.name=at?'AD-ruin':'';location.reload();
+      window.name=at?'AD-ruin':'';startKind('menu');location.reload();
     });
     box.appendChild(b);
   }
   document.body.appendChild(box);
 }
 warmUp();
+// 読み込み直す理由を残す(開始画面の見せ方を変える)
+function startKind(k){try{sessionStorage.setItem('AD-start',k)}catch(e){}}
+// 開始画面:音を出せるならそのまま進む。出せない時だけ、タップ(またはキー)を待つ
+async function waitTap(cover){
+  let kind='', first=false;
+  try{kind=sessionStorage.getItem('AD-start')||'';sessionStorage.removeItem('AD-start')}catch(e){}
+  try{first=!localStorage.getItem('AfterDetonation.started');localStorage.setItem('AfterDetonation.started','1')}catch(e){}
+  // 少しだけ待って、音の出力が動くか確かめる
+  if(footAC){
+    footAC.resume().catch(()=>{});
+    await new Promise(r=>setTimeout(r,250));
+    if(footAC.state==='running')return;
+  }
+  cover.style.alignItems=cover.style.justifyContent='center';
+  cover.style.cursor='pointer';
+  // 死んだ後は鼓動のように2回ずつ、ほかは呼吸のようにゆっくり光る
+  const glow=kind==='dead'?'adBeat 1.4s':'adBreath 3.2s';
+  // 結末やムービーの後は、長めの暗闇の後で点を出す
+  const wait=kind==='end'?1.8:0;
+  cover.innerHTML='<style>@keyframes adIn{to{opacity:1}}@keyframes adHint{to{opacity:.45}}'
+    +'@keyframes adBreath{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}'
+    +'@keyframes adBeat{0%,30%,100%{opacity:.25;transform:scale(.8)}8%,22%{opacity:1;transform:scale(1.25)}15%{opacity:.4;transform:scale(.9)}}'
+    +'@keyframes adRipple{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(14)}}</style>'
+    +(first?'':'<div style="opacity:0;animation:adIn 1s '+wait+'s forwards"><div id="adDot" style="width:20px;height:20px;border-radius:50%;background:#ffe08a;box-shadow:0 0 24px 6px #ffe08a88;animation:'+glow+' ease-in-out infinite"></div></div>')
+    // 指のマーク:初めての時はすぐ、それ以外は4秒ほど触られなければ薄く出す
+    +'<div id="adHand" style="position:absolute;left:50%;top:50%;translate:-50px '+(first?'-40px':'10px')+';opacity:0;animation:'+(first?'adIn 1s':'adHint 2s '+(wait+4)+'s')+' forwards">'+'<style>@keyframes tapPress{0%,100%{transform:translateY(8px)}35%,55%{transform:translateY(-4px) scale(.94)}}@keyframes tapRing{0%,30%{r:6px;opacity:0}40%{opacity:1}100%{r:30px;opacity:0}}</style><svg width="120" height="156" viewBox="0 -12 100 130" style="overflow:visible"><circle cx="42" cy="22" r="6" fill="none" stroke="#ffe08a" stroke-width="3" style="animation:tapRing 1.5s ease-out infinite"/><g fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round" style="transform-box:fill-box;transform-origin:center;animation:tapPress 1.5s ease-in-out infinite"><path d="M34 74V28a8 8 0 0 1 16 0V58a7 7 0 0 1 14 1a7 7 0 0 1 13 3a6 6 0 0 1 12 3V86Q89 112 62 112Q45 112 36 99L20 77Q17 69 24 66Q29 65 34 74Z"/><path d="M50 58V74M64 59V74M77 62V75" fill="none" stroke-linecap="round"/></g></svg>'+'</div>';
+  // 開始のタップが、後ろのゲームの操作にならないようにする
+  for(const n of['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend','mousedown'])cover.addEventListener(n,e=>e.stopPropagation());
+  return new Promise(done=>{
+    let started=false;
+    const go=e=>{
+      if(started||e.repeat)return;
+      started=true;
+      e.stopImmediatePropagation();
+      removeEventListener('keydown',go,true);
+      try{footAC?.resume().catch(()=>{})}catch(err){}
+      // 点は波紋のように広げて消す
+      cover.querySelector('#adHand').style.display='none';
+      const dot=cover.querySelector('#adDot');
+      if(dot)dot.style.animation='adRipple .7s ease-out forwards';
+      setTimeout(done,dot?350:0);
+    };
+    cover.addEventListener('click',go);
+    addEventListener('keydown',go,true);
+  });
+}
 // 最初の暗闇で、近くの地形と最初に見える物だけを小分けに準備する。残りは遊びながら作る
 async function warmUp(){
 const cover=document.getElementById('loading');
+// 進捗バー:読み込みが1.5秒を超えた時だけ、薄く出る
+cover.style.alignItems=cover.style.justifyContent='center';
+cover.innerHTML='<style>@keyframes adBarIn{to{opacity:.5}}</style><div id="adBar" style="width:120px;height:2px;background:#fff3;opacity:0;animation:adBarIn .6s 1.5s forwards"><div style="height:100%;background:#ffe08a;transform-origin:left;transform:scaleX(.05);transition:transform .3s"></div></div>';
+const bar=cover.querySelector('#adBar');
+// 進み具合(0〜1)をバーに反映する
+const progress=k=>{bar.firstChild.style.transform='scaleX('+k+')'};
 const next=()=>new Promise(r=>{requestAnimationFrame(()=>setTimeout(r,0))});
 if(document.readyState!=='complete')await new Promise(r=>addEventListener('load',r,{once:true}));
 try{
 await next();
-updateWorld(pos);await next(); // 地形
+updateWorld(pos);progress(.2);await next(); // 地形
 // 材質と形を、少しずつ描いて GPU へ送る
 const list=scene.children.filter(o=>!o.isLight), vis=list.map(o=>o.visible);
 list.forEach(o=>o.visible=false);
@@ -13728,6 +13775,7 @@ for(let i=0;i<list.length;i+=8){
 const culled=[];
 for(let j=i;j<Math.min(i+8,list.length);j++){list[j].visible=vis[j];list[j].traverse(m=>{if(m.frustumCulled){m.frustumCulled=false;culled.push(m)}})}
 try{renderer.render(scene,cam)}finally{for(const m of culled)m.frustumCulled=true;for(let j=i;j<Math.min(i+8,list.length);j++)list[j].visible=false}
+progress(.2+.4*Math.min(1,(i+8)/list.length));
 await next();
 }
 list.forEach((o,i)=>o.visible=vis[i]);
@@ -13739,10 +13787,27 @@ stealth.t=HIDE.DUR;
 try{renderer.render(scene,cam)}finally{stealth.t=0;for(const m of culled)m.frustumCulled=true}
 }
 if(!footAC){footAC=new(window.AudioContext||window.webkitAudioContext)();seBuild()}
-if(beforeBlast())for(let i=0;i<50&&SE_ONCE.some(k=>!SE[k].length);i++)await new Promise(r=>setTimeout(r,100));
+// この場面の効果音が一通りできるまで待つ(長くても15秒)
+for(let i=0;i<150&&seFirst.some(k=>!SE[k].length);i++){
+progress(.65+.25*seFirst.filter(k=>SE[k].length).length/seFirst.length);
+await new Promise(r=>setTimeout(r,100));
+}
+progress(.9);
+// 直後にムービーが流れる時は、その素材も待つ(長くても25秒)
+if(EV.prepare)for(let i=0;i<250&&!EV.prepare();i++)await new Promise(r=>setTimeout(r,100));
 }catch(e){console.error('読み込みの準備に失敗',e)}
+// 準備ができたらバーを消して、開始画面へ
+progress(1);
+bar.remove();
+await waitTap(cover);
 requestAnimationFrame(frame);
-await next();await next();cover.remove();
+await next();await next();
+// 黒からすぐ切り替えず、1秒かけて明ける(明け始めからは、ふだんの操作にする)
+cover.removeAttribute('id');
+cover.style.pointerEvents='none';
+cover.style.transition='opacity 1s';
+cover.style.opacity=0;
+setTimeout(()=>cover.remove(),1100);
 }
 </script>
 <script>
