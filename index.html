@@ -13738,10 +13738,25 @@ if(SHOW_TOP_BUTTONS){
     const now=Date.now(), d=Math.min(2,(now-last)/1000);last=now;
     if(!document.hidden)store(load()+d);
   },1000);
-  signIn().then(send);
-  setInterval(send,30000);
-  addEventListener('pagehide',send);
-  document.addEventListener('visibilitychange',()=>{last=Date.now();if(document.hidden)send()});
+  // 遊んでいる間(画面に表示中)は、データベースにつないだままにする(REST のストリーミング)。届く値は使わない
+  let stream=null;
+  const disconnect=()=>{if(stream){stream.close();stream=null}};
+  const connect=async()=>{
+    if(MOVIE||document.hidden)return;
+    if(!valid())await signIn();
+    // 待っている間に画面が隠れたり、つながったりしていないかを確かめる
+    if(!valid()||document.hidden||(stream&&stream.readyState!==2))return; // 2:切れたまま
+    disconnect();
+    stream=new EventSource(DB+'?auth='+auth.id);
+    // ログインの期限切れ・読み取りの拒否。次の確認でつなぎ直す
+    stream.addEventListener('auth_revoked',()=>{if(auth)auth.exp=0;disconnect()});
+    stream.addEventListener('cancel',disconnect);
+  };
+  signIn().then(()=>{send();connect()});
+  setInterval(()=>{send();connect()},30000);
+  addEventListener('pagehide',()=>{send();disconnect()});
+  addEventListener('pageshow',connect);
+  document.addEventListener('visibilitychange',()=>{last=Date.now();if(document.hidden){send();disconnect()}else connect()});
 }
 warmUp();
 // 読み込み直す理由を残す(開始画面の見せ方を変える)
